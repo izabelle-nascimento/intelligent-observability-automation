@@ -35,6 +35,26 @@ def evaluate_diagnostic(report):
     port_listening = report["port_80_listening"]
     http_status = report["http_status"]
 
+    if service not in {"active", "inactive"}:
+        return {
+            "status": "diagnostic_invalid",
+            "risk_level": "unknown",
+            "decision": "human_review_required",
+            "requires_approval": True,
+            "recommended_action": "review_diagnostic_data",
+            "reason": "Invalid service state."
+        }
+
+    if not 0 <= http_status <= 599:
+        return {
+            "status": "diagnostic_invalid",
+            "risk_level": "unknown",
+            "decision": "human_review_required",
+            "requires_approval": True,
+            "recommended_action": "review_diagnostic_data",
+            "reason": "Invalid HTTP status code."
+        }
+
     if service == "active" and port_listening and http_status == 200:
         return {
             "status": "healthy",
@@ -62,8 +82,20 @@ def main():
         print("Diagnostic report not found.", file=sys.stderr)
         sys.exit(1)
 
-    with report_path.open(encoding="utf-8") as file:
-        report = json.load(file)
+    try:
+        with report_path.open(encoding="utf-8") as file:
+            report = json.load(file)
+    except (json.JSONDecodeError, OSError) as error:
+        decision = {
+            "status": "diagnostic_invalid",
+            "risk_level": "unknown",
+            "decision": "human_review_required",
+            "requires_approval": True,
+            "recommended_action": "review_diagnostic_data",
+            "reason": f"Unable to read diagnostic report: {error}"
+        }
+        print(json.dumps(decision, indent=4))
+        sys.exit(1)
 
     decision = evaluate_diagnostic(report)
 

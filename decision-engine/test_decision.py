@@ -94,6 +94,34 @@ def test_invalid_report_type():
     assert result["decision"] == "human_review_required"
 
 
+
+def test_invalid_service_state():
+    report = {
+        "service": "unknown",
+        "port_80_listening": True,
+        "http_status": 200
+    }
+    result = evaluate_diagnostic(report)
+    assert result["status"] == "diagnostic_invalid"
+    assert result["requires_approval"] is True
+
+
+def test_invalid_http_range():
+    report = {
+        "service": "active",
+        "port_80_listening": True,
+        "http_status": 700
+    }
+    result = evaluate_diagnostic(report)
+    assert result["status"] == "diagnostic_invalid"
+    assert result["requires_approval"] is True
+
+
+def test_json_array_report():
+    result = evaluate_diagnostic([])
+    assert result["status"] == "diagnostic_invalid"
+    assert result["requires_approval"] is True
+
 if __name__ == "__main__":
     tests = [
         test_healthy_service,
@@ -104,6 +132,9 @@ if __name__ == "__main__":
         test_invalid_port_type,
         test_invalid_http_status,
         test_invalid_report_type,
+        test_invalid_service_state,
+        test_invalid_http_range,
+        test_json_array_report,
     ]
 
     for test in tests:
