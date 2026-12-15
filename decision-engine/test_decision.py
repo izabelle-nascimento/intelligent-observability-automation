@@ -57,9 +57,56 @@ def test_http_error():
     assert result["requires_approval"] is True
 
 
+def test_missing_field():
+    result = evaluate_diagnostic({
+        "port_80_listening": True,
+        "http_status": 200
+    })
+
+    assert result["status"] == "diagnostic_invalid"
+    assert result["requires_approval"] is True
+
+
+def test_invalid_port_type():
+    result = evaluate_diagnostic({
+        "service": "active",
+        "port_80_listening": "true",
+        "http_status": 200
+    })
+
+    assert result["status"] == "diagnostic_invalid"
+
+
+def test_invalid_http_status():
+    result = evaluate_diagnostic({
+        "service": "active",
+        "port_80_listening": True,
+        "http_status": "200"
+    })
+
+    assert result["status"] == "diagnostic_invalid"
+
+
+def test_invalid_report_type():
+    result = evaluate_diagnostic(None)
+
+    assert result["status"] == "diagnostic_invalid"
+    assert result["decision"] == "human_review_required"
+
+
 if __name__ == "__main__":
-    test_healthy_service()
-    test_inactive_service()
-    test_port_unavailable()
-    test_http_error()
-    print("All 4 decision engine tests passed!")
+    tests = [
+        test_healthy_service,
+        test_inactive_service,
+        test_port_unavailable,
+        test_http_error,
+        test_missing_field,
+        test_invalid_port_type,
+        test_invalid_http_status,
+        test_invalid_report_type,
+    ]
+
+    for test in tests:
+        test()
+
+    print(f"All {len(tests)} decision engine tests passed!")

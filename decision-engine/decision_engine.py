@@ -4,9 +4,36 @@ from pathlib import Path
 
 
 def evaluate_diagnostic(report):
-    service = report.get("service", "unknown")
-    port_listening = report.get("port_80_listening", False)
-    http_status = report.get("http_status", 0)
+    if not isinstance(report, dict):
+        return {
+            "status": "diagnostic_invalid",
+            "risk_level": "unknown",
+            "decision": "human_review_required",
+            "requires_approval": True,
+            "recommended_action": "review_diagnostic_data",
+            "reason": "Diagnostic report must be a JSON object."
+        }
+
+    required_fields = {
+        "service": str,
+        "port_80_listening": bool,
+        "http_status": int
+    }
+
+    for field, expected_type in required_fields.items():
+        if field not in report or type(report[field]) is not expected_type:
+            return {
+                "status": "diagnostic_invalid",
+                "risk_level": "unknown",
+                "decision": "human_review_required",
+                "requires_approval": True,
+                "recommended_action": "review_diagnostic_data",
+                "reason": f"Missing or invalid diagnostic field: {field}."
+            }
+
+    service = report["service"]
+    port_listening = report["port_80_listening"]
+    http_status = report["http_status"]
 
     if service == "active" and port_listening and http_status == 200:
         return {
