@@ -23,7 +23,7 @@ The proposed architecture combines five main components:
 
 ## Current Implementation
 
-The initial implementation focuses on Nginx service health monitoring and diagnostic decision-making.
+The initial implementation focuses on Nginx service health monitoring, diagnostic decision-making, and local audit logging.
 
 ### Ansible Diagnostic Playbook
 
@@ -36,6 +36,20 @@ The diagnostic playbook currently:
 - Generates a structured JSON diagnostic report.
 
 ### Python Decision Engine
+
+The decision engine validates diagnostic evidence and classifies the result as healthy, incident detected, or diagnostic invalid. Invalid or unavailable diagnostic data requires human review.
+
+### Audit Trail
+
+The decision engine appends each generated decision to a local JSON Lines file at `logs/decision_audit.jsonl`, including:
+
+- UTC timestamp and target host.
+- Diagnostic evidence.
+- Decision status and risk level.
+- Human approval requirement and recommended action.
+
+Audit records are runtime data and are excluded from version control through `.gitignore`.
+
 
 The Python engine evaluates the diagnostic report and classifies the service condition.
 
@@ -96,7 +110,7 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] Risk classification and policy-based decisions.
 - [ ] Controlled remediation with explicit authorization.
 - [ ] Webhook integration.
-- [ ] Audit logging and execution history.
+- [x] Local audit logging and execution history, including invalid diagnostic scenarios.
 - [ ] Circuit breaker and retry protection.
 - [ ] Reliability metrics and observability dashboard.
 
