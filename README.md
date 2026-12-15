@@ -1,57 +1,108 @@
-# Intelligent Observability & Automation
 
-An intelligent observability and controlled self-healing platform integrating Zabbix, Ansible and Python.
+# Intelligent Observability & Governed Automation
+
+**Ansible | Zabbix | Python | Infrastructure Automation | Site Reliability Engineering**
 
 ## Overview
 
-This project explores how infrastructure monitoring can evolve from passive alerting into controlled, auditable automation.
+Intelligent Observability & Governed Automation is an infrastructure automation project designed to bridge the gap between monitoring, incident diagnosis, decision-making, and controlled recovery.
 
-The platform is designed to detect infrastructure issues, collect diagnostic evidence, evaluate remediation decisions and execute authorized recovery actions.
+The project explores how observability platforms can evolve beyond passive alerting by combining monitoring data, automated diagnostics, and policy-driven decision logic.
+
+Its core principle is simple: **automation should be intelligent, controlled, auditable, and safe.**
 
 ## Architecture
 
-- **Zabbix:** infrastructure monitoring and alert detection.
-- **Ansible:** evidence collection and controlled remediation.
-- **Python Decision Engine:** risk evaluation and remediation authorization.
-- **Webhook:** communication between monitoring and automation.
-- **Audit Trail:** traceability of decisions, actions and outcomes.
+The proposed architecture combines five main components:
 
-## Core Principles
+- **Zabbix:** Infrastructure monitoring and event detection.
+- **Ansible:** Automated diagnostics and controlled infrastructure operations.
+- **Python Decision Engine:** Evaluates diagnostic evidence and determines the appropriate response.
+- **Webhook:** Planned integration layer for monitoring events and automation workflows.
+- **Audit Trail:** Traceability of incidents, decisions, actions, and outcomes.
+
+## Current Implementation
+
+The initial implementation focuses on Nginx service health monitoring and diagnostic decision-making.
+
+### Ansible Diagnostic Playbook
+
+The diagnostic playbook currently:
+
+- Checks whether the Nginx service is active.
+- Verifies whether the service is enabled at boot.
+- Checks whether port 80 is listening.
+- Validates the local HTTP response.
+- Generates a structured JSON diagnostic report.
+
+### Python Decision Engine
+
+The Python engine evaluates the diagnostic report and classifies the service condition.
+
+Current decision outcomes:
+
+| Condition | Decision |
+|---|---|
+| All health checks pass | No action required |
+| One or more checks fail | Human approval required |
+
+### Automated Tests
+
+The initial test suite validates healthy and failed service scenarios.
+
+## Engineering Principles
 
 - Read-only diagnostics before remediation.
 - Explicit authorization and safety guardrails.
-- Allowlisted remediation actions.
-- Human approval for higher-risk operations.
+- Allowlisted remediation operations.
+- Human approval for higher-risk actions.
 - Post-remediation health validation.
-- Audit logging and failure protection.
+- Structured evidence and auditability.
+- Protection against repeated failed actions.
 
-## Initial Lab Environment
+## Technology Stack
 
-| Component | Role |
+| Technology | Purpose |
 |---|---|
-| Ubuntu Server | Ansible control node and Zabbix Server |
-| Ubuntu Server | Managed node with Nginx and Zabbix Agent 2 |
-| VirtualBox | Local virtualization environment |
+| Ubuntu Server | Linux lab environment |
+| VirtualBox | Local virtualization |
+| Ansible | Infrastructure automation |
+| Zabbix 8.0 | Monitoring and event detection |
+| Python | Decision engine and automated tests |
+| PostgreSQL | Zabbix database |
+| Nginx | Monitored service |
+| Git & GitHub | Version control and project documentation |
 
-## Project Status
+## Lab Environment
 
-**Phase 1 — Lab Infrastructure**
+The project runs in a local two-node Ubuntu Server environment:
 
-- [x] Virtual machines configured.
-- [x] Ansible connectivity established.
-- [x] Nginx installed on managed node.
-- [x] Zabbix Server configured.
-- [x] Zabbix Agent 2 connected.
-- [ ] Diagnostic playbook.
-- [ ] Controlled remediation.
-- [ ] Python decision engine.
+- **Control Node:** Ansible, Zabbix Server, PostgreSQL, and Python.
+- **Managed Node:** Nginx and Zabbix Agent 2.
+- **Virtualization:** VirtualBox with a NAT Network.
+
+## Roadmap
+
+- [x] Local infrastructure and virtual machines.
+- [x] Ansible connectivity and managed-node configuration.
+- [x] Zabbix Server and Agent integration.
+- [x] Nginx diagnostic playbook.
+- [x] JSON diagnostic report generation.
+- [x] Initial Python decision engine.
+- [x] Basic decision engine tests.
+- [ ] Risk classification and policy-based decisions.
+- [ ] Controlled remediation with explicit authorization.
 - [ ] Webhook integration.
-- [ ] Audit and reliability metrics.
+- [ ] Audit logging and execution history.
+- [ ] Circuit breaker and retry protection.
+- [ ] Reliability metrics and observability dashboard.
 
-## Security Notice
+## Project Philosophy
 
-This repository will contain sanitized examples only. No production credentials, secrets or sensitive infrastructure information should be committed.
+This project is being developed incrementally, prioritizing reliability, transparency, and operational safety over unrestricted automation.
+
+The long-term objective is to demonstrate how monitoring, infrastructure automation, and intelligent decision-making can work together to support more resilient IT operations.
 
 ## Disclaimer
 
-This is an educational portfolio project developed in a local lab environment. It is not intended for direct production deployment.
+This is an educational and professional portfolio project developed in a controlled local lab environment. It is not intended for direct production deployment.
