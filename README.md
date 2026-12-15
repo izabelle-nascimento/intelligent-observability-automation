@@ -23,7 +23,7 @@ The proposed architecture combines five main components:
 
 ## Current Implementation
 
-The initial implementation focuses on Nginx service health monitoring, diagnostic decision-making, and local audit logging.
+The initial implementation focuses on Nginx service health monitoring, diagnostic decision-making, local audit logging, and an independently tested Circuit Breaker module.
 
 ### Ansible Diagnostic Playbook
 
@@ -38,6 +38,19 @@ The diagnostic playbook currently:
 ### Python Decision Engine
 
 The decision engine validates diagnostic evidence and classifies the result as healthy, incident detected, or diagnostic invalid. Invalid or unavailable diagnostic data requires human review.
+
+### Circuit Breaker
+
+The Python Circuit Breaker module (`decision-engine/circuit_breaker.py`) implements:
+
+- CLOSED, OPEN, and HALF_OPEN states.
+- Opening after three consecutive failures.
+- A 60-second recovery timeout.
+- A single controlled recovery attempt.
+- Persistent JSON state and file locking.
+- Automated tests covering state transitions, persistence, and invalid states.
+
+The module is currently independent. Integration with the controlled remediation executor remains planned. Read-only diagnostics are not blocked by the Circuit Breaker.
 
 ### Audit Trail
 
@@ -111,7 +124,8 @@ The project runs in a local two-node Ubuntu Server environment:
 - [ ] Controlled remediation with explicit authorization.
 - [ ] Webhook integration.
 - [x] Local audit logging and execution history, including invalid diagnostic scenarios.
-- [ ] Circuit breaker and retry protection.
+- [x] Circuit Breaker module implementation and automated tests.
+- [ ] Circuit Breaker integration with controlled remediation and retry protection.
 - [ ] Reliability metrics and observability dashboard.
 
 ## Project Philosophy

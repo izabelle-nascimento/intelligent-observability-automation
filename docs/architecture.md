@@ -48,3 +48,27 @@ Records incident identifiers, collected evidence, decisions, actions and validat
 - Control node: Ubuntu Server, Ansible and Zabbix Server.
 - Managed node: Ubuntu Server, Nginx and Zabbix Agent 2.
 - Virtualization: VirtualBox with NAT Network.
+
+## 6. Circuit Breaker
+
+The Circuit Breaker is implemented as an independent Python module in
+`decision-engine/circuit_breaker.py`.
+
+It provides three states:
+
+- **CLOSED:** Requests are allowed.
+- **OPEN:** Requests are blocked after three consecutive failures.
+- **HALF_OPEN:** One controlled recovery attempt is allowed after a
+  60-second recovery timeout.
+
+The module persists its state in a local JSON file and uses file locking
+to protect concurrent access.
+
+Its intended integration point is the controlled remediation layer,
+not the read-only diagnostic workflow. Diagnostics must remain available
+to support incident investigation even when the circuit is OPEN.
+
+The module currently has 12 automated tests covering state transitions,
+persistence, invalid configuration and recovery behavior.
+
+Integration with the remediation executor remains planned.
