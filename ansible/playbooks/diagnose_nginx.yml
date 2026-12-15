@@ -2,7 +2,7 @@
 ---
 - name: Diagnose Nginx service
   hosts: linux
-  become: true
+  become: false
   gather_facts: false
 
   tasks:
@@ -44,7 +44,7 @@
             "service": "{{ nginx_service.stdout | default('unknown') }}",
             "enabled": "{{ nginx_enabled.stdout | default('unknown') }}",
             "port_80_listening": {{ (':80' in listening_ports.stdout) | to_json }},
-            "http_status": {{ nginx_http.status | default(0) }}
+            "http_status": {{ [nginx_http.status | default(0) | int, 0] | max }}
           }
       delegate_to: localhost
       become: false

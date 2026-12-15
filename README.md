@@ -90,7 +90,10 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] JSON diagnostic report generation.
 - [x] Initial Python decision engine.
 - [x] Basic decision engine tests.
-- [ ] Risk classification and policy-based decisions.
+- [x] End-to-end diagnostic orchestration using Ansible and Python.
+- [x] Failure detection and risk classification with human approval gates.
+- [x] Controlled failure and recovery validation in the local lab.
+- [x] Risk classification and policy-based decisions.
 - [ ] Controlled remediation with explicit authorization.
 - [ ] Webhook integration.
 - [ ] Audit logging and execution history.
