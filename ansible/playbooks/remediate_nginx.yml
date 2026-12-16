@@ -1,0 +1,33 @@
+---
+- name: Controlled Nginx remediation
+  hosts: lab-node01
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Restart Nginx service
+      ansible.builtin.systemd:
+        name: nginx
+        state: restarted
+
+    - name: Validate Nginx service state
+      ansible.builtin.command: systemctl is-active nginx
+      register: nginx_service
+      changed_when: false
+      failed_when: nginx_service.stdout != "active"
+
+    - name: Validate Nginx HTTP response
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        method: GET
+        status_code: 200
+        return_content: false
+      register: nginx_http
+      changed_when: false
+
+    - name: Display remediation result
+      ansible.builtin.debug:
+        msg:
+          - "Nginx service: {{ nginx_service.stdout }}"
+          - "HTTP status: {{ nginx_http.status }}"
+          - "Remediation validation successful."

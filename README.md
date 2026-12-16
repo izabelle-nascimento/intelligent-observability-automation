@@ -1,33 +1,35 @@
-
 # Intelligent Observability & Governed Automation
 
 **Ansible | Zabbix | Python | Infrastructure Automation | Site Reliability Engineering**
 
 ## Overview
 
-Intelligent Observability & Governed Automation is an infrastructure automation project designed to bridge the gap between monitoring, incident diagnosis, decision-making, and controlled recovery.
+Intelligent Observability & Governed Automation is an infrastructure automation project designed to connect monitoring, incident diagnosis, decision-making, and controlled recovery.
 
-The project explores how observability platforms can evolve beyond passive alerting by combining monitoring data, automated diagnostics, and policy-driven decision logic.
+The project explores how observability platforms can evolve beyond passive alerting by combining monitoring data, automated diagnostics, policy-driven decisions, and governed remediation.
 
 Its core principle is simple: **automation should be intelligent, controlled, auditable, and safe.**
 
 ## Architecture
 
-The proposed architecture combines five main components:
+The architecture combines the following components:
 
 - **Zabbix:** Infrastructure monitoring and event detection.
 - **Ansible:** Automated diagnostics and controlled infrastructure operations.
 - **Python Decision Engine:** Evaluates diagnostic evidence and determines the appropriate response.
+- **Remediation Policy:** Enforces an allowlist of permitted actions and explicit approval requirements.
+- **Remediation Executor:** Orchestrates diagnosis, authorization, execution, and post-remediation validation.
+- **Circuit Breaker:** Prevents repeated remediation attempts after consecutive failures.
+- **Audit Trail:** Records diagnostic decisions and remediation execution history.
 - **Webhook:** Planned integration layer for monitoring events and automation workflows.
-- **Audit Trail:** Traceability of incidents, decisions, actions, and outcomes.
 
 ## Current Implementation
 
-The initial implementation focuses on Nginx service health monitoring, diagnostic decision-making, local audit logging, and an independently tested Circuit Breaker module.
+The current implementation focuses on Nginx health monitoring, diagnostic decision-making, governed remediation, execution safeguards, and local audit logging.
 
-### Ansible Diagnostic Playbook
+### 1. Ansible Diagnostic Playbook
 
-The diagnostic playbook currently:
+The read-only diagnostic playbook:
 
 - Checks whether the Nginx service is active.
 - Verifies whether the service is enabled at boot.
@@ -35,47 +37,114 @@ The diagnostic playbook currently:
 - Validates the local HTTP response.
 - Generates a structured JSON diagnostic report.
 
-### Python Decision Engine
+The diagnostic workflow does not modify the managed infrastructure.
 
-The decision engine validates diagnostic evidence and classifies the result as healthy, incident detected, or diagnostic invalid. Invalid or unavailable diagnostic data requires human review.
+### 2. Python Decision Engine
 
-### Circuit Breaker
+The decision engine validates diagnostic evidence and classifies the result as:
 
-The Python Circuit Breaker module (`decision-engine/circuit_breaker.py`) implements:
+- `healthy`
+- `incident_detected`
+- `diagnostic_invalid`
+
+It evaluates service state, port availability, and HTTP response status.
+
+Invalid or incomplete diagnostic evidence requires human review rather than automatic remediation.
+
+### 3. Governed Remediation
+
+The remediation workflow is implemented in `decision-engine/remediation_executor.py`.
+
+Its execution sequence is:
+
+1. Require explicit approval and an approver identifier.
+2. Acquire an exclusive execution lock.
+3. Generate a fresh diagnostic report.
+4. Validate the target host and diagnostic evidence.
+5. Evaluate the incident through the Decision Engine.
+6. Enforce the remediation allowlist and approval policy.
+7. Check Circuit Breaker availability.
+8. Execute the authorized Ansible remediation playbook.
+9. Run a fresh post-remediation diagnostic.
+10. Record the final outcome in the remediation audit log.
+
+The current allowlist contains one operation:
+
+- `restart_nginx`: Restart the Nginx service on the authorized managed host.
+
+Healthy environments, unauthorized actions, invalid decisions, missing approval, and unavailable Circuit Breaker capacity are blocked.
+
+The executor also removes the previous diagnostic report before each diagnostic run to avoid relying on stale evidence.
+
+### 4. Remediation Policy
+
+The policy module (`decision-engine/remediation_policy.py`) enforces:
+
+- Valid decision structure.
+- Allowlisted remediation actions.
+- Incident detection before remediation.
+- Explicit boolean approval.
+- Human approval requirements.
+
+The policy is tested independently from the executor.
+
+### 5. Circuit Breaker
+
+The Circuit Breaker module (`decision-engine/circuit_breaker.py`) is integrated with the remediation executor.
+
+It implements:
 
 - CLOSED, OPEN, and HALF_OPEN states.
 - Opening after three consecutive failures.
 - A 60-second recovery timeout.
-- A single controlled recovery attempt.
-- Persistent JSON state and file locking.
-- Automated tests covering state transitions, persistence, and invalid states.
+- A single controlled recovery attempt after the recovery timeout.
+- Persistent JSON state.
+- File locking and atomic state updates.
+- Failure recording after unsuccessful remediation attempts.
+- State reset after successful remediation and validation.
 
-The module is currently independent. Integration with the controlled remediation executor remains planned. Read-only diagnostics are not blocked by the Circuit Breaker.
+Read-only diagnostics remain available when the Circuit Breaker is open.
 
-### Audit Trail
+### 6. Execution Concurrency Control
 
-The decision engine appends each generated decision to a local JSON Lines file at `logs/decision_audit.jsonl`, including:
+The remediation executor uses an exclusive file lock through `fcntl.flock`.
 
-- UTC timestamp and target host.
-- Diagnostic evidence.
-- Decision status and risk level.
-- Human approval requirement and recommended action.
+This prevents concurrent remediation executions from entering the same workflow.
 
-Audit records are runtime data and are excluded from version control through `.gitignore`.
+If another execution already holds the lock, the new request is rejected before diagnostic or remediation playbooks are called.
 
+The lock is released when the executor finishes or the process exits.
 
-The Python engine evaluates the diagnostic report and classifies the service condition.
+### 7. Audit Trail
 
-Current decision outcomes:
+The project maintains two local JSON Lines audit files:
 
-| Condition | Decision |
-|---|---|
-| All health checks pass | No action required |
-| One or more checks fail | Human approval required |
+- `logs/decision_audit.jsonl`: Diagnostic evidence and Decision Engine outcomes.
+- `logs/remediation_audit.jsonl`: Remediation requests, approval attribution, execution results, and validation outcomes.
 
-### Automated Tests
+Audit records include UTC timestamps and relevant execution details.
 
-The initial test suite validates healthy and failed service scenarios.
+The remediation audit writer flushes records and calls `fsync` to request persistence to the local filesystem. This does not provide tamper-proof or centralized storage.
+
+These files are runtime data and are excluded from version control.
+
+**Current limitation:** The audit trail is local and is not tamper-proof or centrally managed. The approver identifier is self-declared through the CLI; it is not backed by an enterprise identity or approval service.
+
+## Automated Tests
+
+The current automated unit-test suite contains 40 passing tests. These tests validate individual components and mocked execution paths; they do not demonstrate a successful real remediation workflow:
+
+| Component | Tests |
+|---|---:|
+| Decision Engine | 11 |
+| Circuit Breaker | 12 |
+| Remediation Policy | 8 |
+| Remediation Executor | 9 |
+| **Total** | **40** |
+
+The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, and concurrency-lock rejection.
+
+Executor tests use mocks to avoid executing real remediation operations.
 
 ## Engineering Principles
 
@@ -83,9 +152,12 @@ The initial test suite validates healthy and failed service scenarios.
 - Explicit authorization and safety guardrails.
 - Allowlisted remediation operations.
 - Human approval for higher-risk actions.
+- Fresh diagnostic evidence before decisions.
 - Post-remediation health validation.
-- Structured evidence and auditability.
-- Protection against repeated failed actions.
+- Structured audit records.
+- Circuit Breaker protection against repeated failures.
+- Exclusive execution locking.
+- Validation before production-oriented changes.
 
 ## Technology Stack
 
@@ -115,18 +187,22 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] Zabbix Server and Agent integration.
 - [x] Nginx diagnostic playbook.
 - [x] JSON diagnostic report generation.
-- [x] Initial Python decision engine.
-- [x] Basic decision engine tests.
+- [x] Python Decision Engine.
+- [x] Diagnostic decision and risk classification.
 - [x] End-to-end diagnostic orchestration using Ansible and Python.
-- [x] Failure detection and risk classification with human approval gates.
 - [x] Controlled failure and recovery validation in the local lab.
-- [x] Risk classification and policy-based decisions.
-- [ ] Controlled remediation with explicit authorization.
-- [ ] Webhook integration.
-- [x] Local audit logging and execution history, including invalid diagnostic scenarios.
-- [x] Circuit Breaker module implementation and automated tests.
-- [ ] Circuit Breaker integration with controlled remediation and retry protection.
+- [x] Remediation allowlist and approval policy.
+- [x] Controlled remediation executor implementation.
+- [x] Circuit Breaker integration with remediation execution.
+- [x] Exclusive execution lock and concurrency protection.
+- [x] Pre- and post-remediation diagnostic validation.
+- [x] Local decision and remediation audit logging.
+- [x] Automated unit tests for all implemented components.
+- [ ] Enterprise identity integration for authenticated approvals.
+- [ ] Centralized and tamper-resistant audit storage.
+- [ ] Webhook integration with Zabbix events.
 - [ ] Reliability metrics and observability dashboard.
+- [ ] Integration testing of the complete remediation workflow in the lab.
 
 ## Project Philosophy
 
@@ -136,4 +212,8 @@ The long-term objective is to demonstrate how monitoring, infrastructure automat
 
 ## Disclaimer
 
-This is an educational and professional portfolio project developed in a controlled local lab environment. It is not intended for direct production deployment.
+This is an educational and professional portfolio project developed in a controlled local lab environment.
+
+The remediation workflow has automated unit-test coverage, but the tests use mocks and do not establish that real remediation execution has been validated end to end.
+
+The project is not intended for direct production deployment.
