@@ -21,6 +21,7 @@ The architecture combines the following components:
 - **Remediation Executor:** Orchestrates diagnosis, authorization, execution, and post-remediation validation.
 - **Circuit Breaker:** Prevents repeated remediation attempts after consecutive failures.
 - **Audit Trail:** Records diagnostic decisions and remediation execution history.
+- **Compliance Auditor:** Performs read-only reviews of remediation records, approval evidence, diagnostic decisions, and Circuit Breaker state.
 - **Webhook:** Planned integration layer for monitoring events and automation workflows.
 
 ## Current Implementation
@@ -128,21 +129,46 @@ The remediation audit writer flushes records and calls `fsync` to request persis
 
 These files are runtime data and are excluded from version control.
 
+### 8. Compliance Auditor
+
+The read-only Compliance Auditor (`decision-engine/compliance_auditor.py`) reviews remediation audit records and supporting evidence without modifying services, audit files, or infrastructure.
+
+It checks:
+
+- Whether completed remediation records contain valid approval evidence.
+- Whether the action and target host match the configured allowlist.
+- Whether the approval request and completion event share the same unique `execution_id`.
+- Whether execution results and post-remediation health evidence are valid.
+- Whether the original incident decision is supported by the decision audit trail.
+- Whether the Circuit Breaker state matches the latest completed remediation record.
+- Whether audit records contain malformed or missing evidence.
+
+The auditor produces one of three compliance statuses:
+
+- `COMPLIANT`: No violations or review findings were detected.
+- `NON_COMPLIANT`: One or more policy violations were detected.
+- `REQUIRES_REVIEW`: Evidence is missing, malformed, or inconsistent and requires human review.
+
+The auditor is strictly read-only. Its result is an evidence-based local review, not a certification or proof of tamper-proof audit integrity.
+
+Completed records without a valid matching `execution_id` require human review. This includes historical records created before execution ID correlation was implemented; historical audit data is not retroactively modified.
+
 **Current limitation:** The audit trail is local and is not tamper-proof or centrally managed. The approver identifier is self-declared through the CLI; it is not backed by an enterprise identity or approval service.
 
 ## Automated Tests
 
-The current automated unit-test suite contains 40 passing tests. These tests validate individual components and mocked execution paths; they do not demonstrate a successful real remediation workflow:
+The current automated unit-test suite contains 49 passing tests. These tests validate individual components and mocked execution paths. A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check:
 
 | Component | Tests |
 |---|---:|
 | Decision Engine | 11 |
 | Circuit Breaker | 12 |
 | Remediation Policy | 8 |
-| Remediation Executor | 9 |
-| **Total** | **40** |
+| Remediation Executor | 10 |
+| Compliance Auditor | 8 |
+| **Total** | **49** |
 
-The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, and concurrency-lock rejection.
+The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, concurrency-lock rejection, UUID-based audit event correlation, invalid UUID rejection, prevention of approval reuse across executions, and compliance evidence validation.
 
 Executor tests use mocks to avoid executing real remediation operations.
 
@@ -197,12 +223,13 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] Exclusive execution lock and concurrency protection.
 - [x] Pre- and post-remediation diagnostic validation.
 - [x] Local decision and remediation audit logging.
+- [x] Read-only Compliance Auditor and compliance status classification.
 - [x] Automated unit tests for all implemented components.
 - [ ] Enterprise identity integration for authenticated approvals.
 - [ ] Centralized and tamper-resistant audit storage.
 - [ ] Webhook integration with Zabbix events.
 - [ ] Reliability metrics and observability dashboard.
-- [ ] Integration testing of the complete remediation workflow in the lab.
+- [x] Controlled end-to-end remediation workflow validation in the local lab.
 
 ## Project Philosophy
 
@@ -214,6 +241,6 @@ The long-term objective is to demonstrate how monitoring, infrastructure automat
 
 This is an educational and professional portfolio project developed in a controlled local lab environment.
 
-The remediation workflow has automated unit-test coverage, but the tests use mocks and do not establish that real remediation execution has been validated end to end.
+The automated unit tests use mocks for executor scenarios. Separately, a controlled local lab exercise successfully validated Nginx failure detection, explicitly approved remediation, service recovery, and HTTP 200 post-remediation validation. This lab validation does not establish production readiness.
 
 The project is not intended for direct production deployment.

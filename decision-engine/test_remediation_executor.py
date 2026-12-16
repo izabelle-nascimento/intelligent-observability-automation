@@ -219,6 +219,59 @@ class TestRemediationExecutor(unittest.TestCase):
         breaker.record_failure.assert_not_called()
 
 
+    @patch("remediation_executor.write_remediation_audit")
+    @patch("remediation_executor.run_playbook")
+    @patch("remediation_executor.CircuitBreaker")
+    def test_audit_events_share_valid_execution_id(
+        self, breaker_class, run_playbook, write_audit
+    ):
+        import uuid
+
+        breaker = breaker_class.return_value
+        breaker.allow_request.return_value = True
+        breaker.get_state.return_value = {"state": "CLOSED"}
+        run_playbook.return_value.returncode = 0
+
+        incident = {
+            "host": "lab-node01",
+            "service": "inactive",
+            "enabled": "enabled",
+            "port_80_listening": False,
+            "http_status": 0
+        }
+        healthy = {
+            "host": "lab-node01",
+            "service": "active",
+            "enabled": "enabled",
+            "port_80_listening": True,
+            "http_status": 200
+        }
+
+        with patch(
+            "remediation_executor.load_diagnostic",
+            side_effect=[incident, healthy]
+        ):
+            result = execute_remediation(
+                "restart_nginx",
+                approved=True,
+                approved_by="test-user"
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(write_audit.call_count, 2)
+
+        requested = write_audit.call_args_list[0].args[0]
+        finished = write_audit.call_args_list[1].args[0]
+
+        self.assertEqual(requested["event"], "remediation_requested")
+        self.assertEqual(finished["event"], "remediation_finished")
+        self.assertEqual(requested["execution_id"], finished["execution_id"])
+        self.assertEqual(
+            str(uuid.UUID(requested["execution_id"])),
+            requested["execution_id"]
+        )
+
+
     @patch("remediation_executor.acquire_execution_lock", return_value=None)
     @patch("remediation_executor.write_remediation_audit")
     @patch("remediation_executor.run_playbook")

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -90,7 +91,10 @@ def execute_remediation(action, approved=False, approved_by=None):
     audit_started = False
     attempt_started = False
 
+    execution_id = str(uuid.uuid4())
+
     audit = {
+        "execution_id": execution_id,
         "action": action,
         "approved": True,
         "approved_by": approved_by.strip(),
