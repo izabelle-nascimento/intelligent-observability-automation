@@ -21,6 +21,9 @@ The architecture combines the following components:
 - **Remediation Executor:** Orchestrates diagnosis, authorization, execution, post-remediation validation, and non-destructive Dry Run checks.
 - **Circuit Breaker:** Prevents repeated remediation attempts after consecutive failures.
 - **Audit Trail:** Records diagnostic decisions and remediation execution history.
+- **Prometheus:** Collects and stores Linux infrastructure metrics.
+- **Node Exporter:** Exposes operating system metrics for Prometheus collection.
+- **Grafana:** Visualizes infrastructure metrics through an operational dashboard.
 - **Compliance Auditor:** Performs read-only reviews of remediation records, approval evidence, diagnostic decisions, and Circuit Breaker state.
 - **Webhook:** Planned integration layer for monitoring events and automation workflows.
 
@@ -159,6 +162,25 @@ Completed records without a valid matching `execution_id` require human review. 
 
 **Current limitation:** The audit trail is local and is not tamper-proof or centrally managed. The approver identifier is self-declared through the CLI; it is not backed by an enterprise identity or approval service.
 
+### 9. Grafana Infrastructure Observability
+
+The project includes a Grafana dashboard backed by Prometheus and Node Exporter to provide visual observability of the Linux laboratory host.
+
+The dashboard, `Intelligent Observability – Infrastructure Overview`, currently provides six panels:
+
+- CPU utilization.
+- Available memory in GiB.
+- Root filesystem utilization.
+- System uptime.
+- Network receive and transmit traffic.
+- Node Exporter availability.
+
+Prometheus scrapes Node Exporter metrics, and Grafana queries Prometheus to visualize infrastructure health and resource utilization. The dashboard includes thresholds for CPU, memory, and disk usage.
+
+This observability layer currently monitors the Linux host. It is not yet integrated with Decision Engine decisions, remediation events, or audit records. Those capabilities remain future improvements.
+
+See [Grafana Dashboard Documentation](docs/grafana-dashboard.md) for the monitoring architecture, PromQL queries, thresholds, and current scope.
+
 ## Automated Tests
 
 The project contains 63 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 52 tests are discovered by `python3 -m unittest discover -v`.
@@ -202,6 +224,9 @@ Executor tests use mocks to avoid executing real remediation operations. Dry Run
 | Python | Decision engine and automated tests |
 | PostgreSQL | Zabbix database |
 | Nginx | Monitored service |
+| Prometheus | Metrics collection and time-series storage |
+| Node Exporter | Linux host metrics exporter |
+| Grafana | Infrastructure metrics visualization |
 | Git & GitHub | Version control and project documentation |
 
 ## Lab Environment
@@ -235,7 +260,8 @@ The project runs in a local two-node Ubuntu Server environment:
 - [ ] Enterprise identity integration for authenticated approvals.
 - [ ] Centralized and tamper-resistant audit storage.
 - [ ] Webhook integration with Zabbix events.
-- [ ] Reliability metrics and observability dashboard.
+- [x] Linux host infrastructure dashboard using Grafana, Prometheus, and Node Exporter.
+- [ ] Decision Engine reliability metrics and audit-event observability.
 - [x] Controlled end-to-end remediation workflow validation in the local lab.
 
 ## Project Philosophy
