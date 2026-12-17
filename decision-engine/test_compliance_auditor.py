@@ -55,6 +55,7 @@ class TestComplianceAuditor(unittest.TestCase):
         }
 
         self.request = {
+            "timestamp": "2026-12-17T10:01:00+00:00",
             "execution_id": "550e8400-e29b-41d4-a716-446655440000",
             "action": "restart_nginx",
             "approved": True,
@@ -64,6 +65,7 @@ class TestComplianceAuditor(unittest.TestCase):
         }
 
         self.finished = {
+            "timestamp": "2026-12-17T10:02:00+00:00",
             "execution_id": "550e8400-e29b-41d4-a716-446655440000",
             "action": "restart_nginx",
             "approved": True,
@@ -86,6 +88,7 @@ class TestComplianceAuditor(unittest.TestCase):
         }
 
         decision_record = {
+            "timestamp": "2026-12-17T10:00:00+00:00",
             "host": "lab-node01",
             "diagnostic": self.before,
             "decision": self.decision
@@ -121,6 +124,112 @@ class TestComplianceAuditor(unittest.TestCase):
         self.assertEqual(result["compliance_status"], "COMPLIANT")
         self.assertEqual(result["violations"], [])
         self.assertEqual(result["findings"], [])
+
+    def test_decision_after_request_is_non_compliant(self):
+        self.request["timestamp"] = "2026-12-17T09:59:00+00:00"
+        self.write_jsonl(self.remediation_path, [
+            self.request, self.finished
+        ])
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "NON_COMPLIANT")
+        self.assertTrue(any(
+            "temporal" in item.lower()
+            for item in result["violations"]
+        ))
+
+    def test_finish_before_request_is_non_compliant(self):
+        self.finished["timestamp"] = "2026-12-17T10:00:30+00:00"
+        self.write_jsonl(self.remediation_path, [
+            self.request, self.finished
+        ])
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "NON_COMPLIANT")
+        self.assertTrue(any(
+            "temporal" in item.lower()
+            for item in result["violations"]
+        ))
+
+    def test_missing_timestamp_requires_review(self):
+        decision_records = [
+            json.loads(line)
+            for line in self.decision_path.read_text(encoding="utf-8").splitlines()
+        ]
+        decision_records[0].pop("timestamp")
+        self.write_jsonl(self.decision_path, decision_records)
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "REQUIRES_REVIEW")
+        self.assertTrue(any(
+            "timestamp" in item.lower()
+            for item in result["findings"]
+        ))
+        self.assertEqual(result["violations"], [])
+
+    def test_invalid_timestamp_requires_review(self):
+        decision_records = [
+            json.loads(line)
+            for line in self.decision_path.read_text(encoding="utf-8").splitlines()
+        ]
+        decision_records[0]["timestamp"] = "data-invalida"
+        self.write_jsonl(self.decision_path, decision_records)
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "REQUIRES_REVIEW")
+        self.assertTrue(any(
+            "timestamp" in item.lower()
+            for item in result["findings"]
+        ))
+        self.assertEqual(result["violations"], [])
+
+    def test_uses_valid_timestamp_among_matching_decisions(self):
+        decision_records = [
+            json.loads(line)
+            for line in self.decision_path.read_text(encoding="utf-8").splitlines()
+        ]
+
+        decision_records[0]["timestamp"] = "2026-12-17T10:01:30+00:00"
+        earlier_record = dict(decision_records[0])
+        earlier_record["timestamp"] = "2026-12-17T10:00:30+00:00"
+
+        self.write_jsonl(
+            self.decision_path,
+            [decision_records[0], earlier_record]
+        )
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "COMPLIANT")
+        self.assertEqual(result["violations"], [])
+        self.assertEqual(result["findings"], [])
+
+    def test_invalid_duplicate_evidence_requires_review(self):
+        decision_records = [
+            json.loads(line)
+            for line in self.decision_path.read_text(encoding="utf-8").splitlines()
+        ]
+
+        invalid_record = dict(decision_records[0])
+        invalid_record["timestamp"] = "data-invalida"
+
+        self.write_jsonl(
+            self.decision_path,
+            [invalid_record, decision_records[0]]
+        )
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "REQUIRES_REVIEW")
+        self.assertTrue(any(
+            "timestamp" in item.lower()
+            for item in result["findings"]
+        ))
+        self.assertEqual(result["violations"], [])
 
     def test_unauthorized_action_is_non_compliant(self):
         self.finished["action"] = "delete_database"

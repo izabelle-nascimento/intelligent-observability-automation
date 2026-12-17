@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from remediation_policy import ALLOWED_ACTIONS
@@ -47,6 +48,16 @@ def load_json(path):
         return None, f"Invalid structure in {path.name}: expected a JSON object."
 
     return data, None
+
+
+def parse_timestamp(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def audit_compliance():
@@ -107,16 +118,17 @@ def audit_compliance():
         except (ValueError, TypeError, AttributeError):
             valid_execution_id = False
 
-        matching_request = (
-            valid_execution_id
-            and any(
-                request.get("execution_id") == execution_id
+        matching_request = next(
+            (
+                request for request in requested_events
+                if valid_execution_id
+                and request.get("execution_id") == execution_id
                 and request.get("action") == action
                 and request.get("host") == host
                 and request.get("approved_by") == event.get("approved_by")
                 and request.get("approved") is True
-                for request in requested_events
-            )
+            ),
+            None
         )
 
         if action not in ALLOWED_ACTIONS:
@@ -133,6 +145,66 @@ def audit_compliance():
 
         if not matching_request:
             findings.append("Matching approval request with the same execution ID was not found.")
+        else:
+            request_time = parse_timestamp(matching_request.get("timestamp"))
+            finished_time = parse_timestamp(event.get("timestamp"))
+
+            if request_time is None or finished_time is None:
+                findings.append(
+                    "Temporal evidence is missing or contains an invalid timestamp."
+                )
+            else:
+                try:
+                    if request_time > finished_time:
+                        violations.append(
+                            "Temporal violation: remediation finished before its request."
+                        )
+                except TypeError:
+                    findings.append(
+                        "Temporal evidence uses incompatible timestamp time zones."
+                    )
+
+            matching_decisions = [
+                item for item in decision_records
+                if isinstance(item, dict)
+                and item.get("host") == host
+                and item.get("diagnostic") == before
+                and item.get("decision") == decision
+            ]
+
+            if matching_decisions:
+                diagnostic_times = [
+                    parse_timestamp(item.get("timestamp"))
+                    for item in matching_decisions
+                ]
+
+                if any(timestamp is None for timestamp in diagnostic_times):
+                    findings.append(
+                        "One or more matching diagnostic timestamps are missing or invalid."
+                    )
+
+                valid_times = [
+                    timestamp for timestamp in diagnostic_times
+                    if timestamp is not None
+                ]
+
+                if request_time is not None and valid_times:
+                    try:
+                        if not any(
+                            timestamp <= request_time
+                            for timestamp in valid_times
+                        ):
+                            violations.append(
+                                "Temporal violation: all matching diagnostic evidence occurred after the remediation request."
+                            )
+                    except TypeError:
+                        findings.append(
+                            "Temporal evidence uses incompatible timestamp time zones."
+                        )
+                elif not valid_times:
+                    findings.append(
+                        "No valid timestamp was found in matching diagnostic evidence."
+                    )
 
         if event.get("dry_run") is True and event.get("result") == "blocked":
             findings.append(

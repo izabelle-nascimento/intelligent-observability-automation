@@ -161,7 +161,7 @@ Completed records without a valid matching `execution_id` require human review. 
 
 ## Automated Tests
 
-The project contains 57 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 46 tests are discovered by `python3 -m unittest discover -v`.
+The project contains 63 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 52 tests are discovered by `python3 -m unittest discover -v`.
 
 | Component | Tests |
 |---|---:|
@@ -169,12 +169,12 @@ The project contains 57 passing automated tests, validating individual component
 | Circuit Breaker | 16 |
 | Remediation Policy | 8 |
 | Remediation Executor | 12 |
-| Compliance Auditor | 10 |
-| **Total** | **57** |
+| Compliance Auditor | 16 |
+| **Total** | **63** |
 
 A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check.
 
-The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, concurrency-lock rejection, UUID-based audit event correlation, invalid UUID rejection, prevention of approval reuse across executions, and compliance evidence validation.
+The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, concurrency-lock rejection, UUID-based audit event correlation, invalid UUID rejection, prevention of approval reuse across executions, compliance evidence validation, temporal consistency checks, and duplicate diagnostic evidence handling.
 
 Executor tests use mocks to avoid executing real remediation operations. Dry Run tests verify that remediation is not executed and Circuit Breaker state is not mutated.
 
