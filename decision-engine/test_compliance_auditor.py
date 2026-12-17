@@ -202,5 +202,78 @@ class TestComplianceAuditor(unittest.TestCase):
         self.assertTrue(result["findings"])
 
 
+    def test_blocked_dry_run_requires_review(self):
+        blocked_request = {
+            "execution_id": "650e8400-e29b-41d4-a716-446655440000",
+            "action": "restart_nginx",
+            "approved": True,
+            "approved_by": "Portfolio Demo",
+            "host": "lab-node01",
+            "result": "blocked",
+            "dry_run": True,
+            "event": "remediation_requested"
+        }
+
+        blocked_finished = {
+            **blocked_request,
+            "before": self.after,
+            "decision": {
+                "status": "healthy",
+                "risk_level": "low",
+                "requires_approval": False
+            },
+            "error": "Remediation requires a detected incident.",
+            "event": "remediation_finished"
+        }
+
+        self.write_jsonl(self.remediation_path, [
+            blocked_request, blocked_finished
+        ])
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "REQUIRES_REVIEW")
+        self.assertEqual(result["violations"], [])
+        self.assertTrue(any(
+            "Dry Run" in item or "dry-run" in item.lower()
+            for item in result["findings"]
+        ))
+
+    def test_unauthorized_dry_run_remains_non_compliant(self):
+        blocked_request = {
+            "execution_id": "750e8400-e29b-41d4-a716-446655440000",
+            "action": "delete_database",
+            "approved": True,
+            "approved_by": "Portfolio Demo",
+            "host": "lab-node01",
+            "dry_run": True,
+            "event": "remediation_requested"
+        }
+
+        blocked_finished = {
+            **blocked_request,
+            "result": "blocked",
+            "before": self.after,
+            "decision": {
+                "status": "healthy",
+                "risk_level": "low",
+                "requires_approval": False
+            },
+            "error": "Remediation requires a detected incident.",
+            "event": "remediation_finished"
+        }
+
+        self.write_jsonl(self.remediation_path, [
+            blocked_request, blocked_finished
+        ])
+
+        result = audit_compliance()
+
+        self.assertEqual(result["compliance_status"], "NON_COMPLIANT")
+        self.assertTrue(any(
+            "Unauthorized action" in item
+            for item in result["violations"]
+        ))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

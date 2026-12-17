@@ -143,14 +143,15 @@ It checks:
 - Whether the approval request and completion event share the same unique `execution_id`.
 - Whether execution results and post-remediation health evidence are valid.
 - Whether the original incident decision is supported by the decision audit trail.
-- Whether the Circuit Breaker state matches the latest completed remediation record.
+- Whether the Circuit Breaker state matches the latest actual remediation record with valid Circuit Breaker evidence; blocked Dry Runs are excluded.
+- Whether blocked Dry Runs are correctly classified as requiring manual review rather than as executed remediations.
 - Whether audit records contain malformed or missing evidence.
 
 The auditor produces one of three compliance statuses:
 
 - `COMPLIANT`: No violations or review findings were detected.
 - `NON_COMPLIANT`: One or more policy violations were detected.
-- `REQUIRES_REVIEW`: Evidence is missing, malformed, or inconsistent and requires human review.
+- `REQUIRES_REVIEW`: Evidence is missing, malformed, or inconsistent and requires human review. Blocked Dry Runs also require review because no remediation was executed.
 
 The auditor is strictly read-only. Its result is an evidence-based local review, not a certification or proof of tamper-proof audit integrity.
 
@@ -160,7 +161,7 @@ Completed records without a valid matching `execution_id` require human review. 
 
 ## Automated Tests
 
-The current automated unit-test suite contains 55 passing tests. These tests validate individual components and mocked execution paths. A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check:
+The project contains 57 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 46 tests are discovered by `python3 -m unittest discover -v`.
 
 | Component | Tests |
 |---|---:|
@@ -168,8 +169,10 @@ The current automated unit-test suite contains 55 passing tests. These tests val
 | Circuit Breaker | 16 |
 | Remediation Policy | 8 |
 | Remediation Executor | 12 |
-| Compliance Auditor | 8 |
-| **Total** | **55** |
+| Compliance Auditor | 10 |
+| **Total** | **57** |
+
+A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check.
 
 The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, concurrency-lock rejection, UUID-based audit event correlation, invalid UUID rejection, prevention of approval reuse across executions, and compliance evidence validation.
 

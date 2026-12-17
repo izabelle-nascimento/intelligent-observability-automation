@@ -76,8 +76,13 @@ def audit_compliance():
     if not finished_events:
         findings.append("No completed remediation event was found.")
 
-    if finished_events and persisted_breaker is not None:
-        latest_breaker = finished_events[-1].get("circuit_breaker")
+    actual_finished_events = [
+        event for event in finished_events
+        if event.get("dry_run") is not True
+    ]
+
+    if actual_finished_events and persisted_breaker is not None:
+        latest_breaker = actual_finished_events[-1].get("circuit_breaker")
         if not isinstance(latest_breaker, dict):
             findings.append("Latest remediation has no valid Circuit Breaker evidence.")
         elif latest_breaker != persisted_breaker:
@@ -128,6 +133,12 @@ def audit_compliance():
 
         if not matching_request:
             findings.append("Matching approval request with the same execution ID was not found.")
+
+        if event.get("dry_run") is True and event.get("result") == "blocked":
+            findings.append(
+                "Dry Run was blocked; no remediation was executed. Manual review is required."
+            )
+            continue
 
         if event.get("result") != "success":
             violations.append("Remediation result is not success.")
