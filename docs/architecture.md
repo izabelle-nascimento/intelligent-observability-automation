@@ -16,16 +16,18 @@ Performs read-only diagnostics and executes approved remediation playbooks.
 ### Python Decision Engine
 Evaluates incident context, recurrence, risk and authorization requirements.
 
-### Webhook
-Receives monitoring events and forwards validated information to the decision engine.
+### Planned Webhook Integration
+A future integration will receive monitoring events and forward validated information to the decision engine. This integration is not currently implemented.
 
 ### Audit Trail
 Records incident identifiers, collected evidence, decisions, actions and validation results.
 
-## 3. Incident Lifecycle
+## 3. Target Incident Lifecycle
+
+The following describes the intended end-to-end flow. Webhook-based event ingestion remains planned and is not currently implemented.
 
 1. Zabbix detects an infrastructure issue.
-2. An event is received by the webhook.
+2. The planned webhook integration receives the event.
 3. Ansible collects diagnostic evidence.
 4. The decision engine evaluates the incident.
 5. The platform checks authorization and risk.
@@ -64,11 +66,21 @@ It provides three states:
 The module persists its state in a local JSON file and uses file locking
 to protect concurrent access.
 
-Its intended integration point is the controlled remediation layer,
-not the read-only diagnostic workflow. Diagnostics must remain available
-to support incident investigation even when the circuit is OPEN.
+The Circuit Breaker is integrated with the controlled remediation
+executor, not the read-only diagnostic workflow. Diagnostics remain
+available to support incident investigation even when the circuit is OPEN.
 
-The module currently has 12 automated tests covering state transitions,
-persistence, invalid configuration and recovery behavior.
+The remediation executor checks Circuit Breaker availability before
+normal approved execution. Failed remediation attempts are recorded,
+and successful remediation followed by healthy validation resets the
+failure state.
 
-Integration with the remediation executor remains planned.
+The executor also supports a non-destructive `--dry-run` mode. It
+validates diagnostic evidence, approval requirements, remediation policy
+and Circuit Breaker availability without executing the remediation
+playbook or mutating Circuit Breaker state. Explicit `--approve` and
+`--approved-by` arguments are still required.
+
+The module currently has 16 automated tests covering state transitions,
+persistence, invalid configuration, recovery behavior and non-mutating
+request checks.

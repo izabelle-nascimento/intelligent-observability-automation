@@ -75,7 +75,7 @@ def acquire_execution_lock():
         return None
 
 
-def execute_remediation(action, approved=False, approved_by=None):
+def execute_remediation(action, approved=False, approved_by=None, dry_run=False):
     if approved is not True or not isinstance(approved_by, str) or not approved_by.strip():
         print("Remediation requires explicit approval and an approver identifier.", file=sys.stderr)
         return 1
@@ -99,7 +99,8 @@ def execute_remediation(action, approved=False, approved_by=None):
         "approved": True,
         "approved_by": approved_by.strip(),
         "host": ALLOWED_HOST,
-        "result": "blocked"
+        "result": "blocked",
+        "dry_run": dry_run
     }
 
     try:
@@ -132,45 +133,61 @@ def execute_remediation(action, approved=False, approved_by=None):
         if not allowed:
             raise RuntimeError(reason)
 
-        if not breaker.allow_request():
+        if dry_run:
+            circuit_state = breaker.get_state()
+            audit["circuit_breaker"] = circuit_state
+
+            if not breaker.check_request():
+                audit["circuit_breaker_check"] = "blocked"
+                raise RuntimeError("Circuit Breaker would block remediation.")
+
+            audit["result"] = "dry_run"
+            audit["planned_action"] = action
+            audit["circuit_breaker_check"] = "execution_would_be_permitted"
+            print("DRY RUN: remediation validated; no changes executed.")
+            result_code = 0
+
+        else:
+            if not breaker.allow_request():
+                audit["circuit_breaker"] = breaker.get_state()
+                raise RuntimeError("Circuit Breaker blocked remediation.")
+
+            attempt_started = True
+            audit["circuit_breaker"] = "execution_permitted"
+
+        if not dry_run:
+            print("=== EXECUTING APPROVED REMEDIATION ===")
+            remediation_run = run_playbook(PLAYBOOKS[action], become=True)
+            audit["remediation_return_code"] = remediation_run.returncode
+
+            if remediation_run.returncode != 0:
+                raise RuntimeError("Ansible remediation failed.")
+
+            print("=== VALIDATING AFTER REMEDIATION ===")
+            REPORT_PATH.unlink(missing_ok=True)
+            validation_run = run_playbook(
+                PROJECT_DIR / "ansible" / "playbooks" / "diagnose_nginx.yml"
+            )
+            if validation_run.returncode != 0:
+                raise RuntimeError("Post-remediation diagnostic failed.")
+
+            after = load_diagnostic()
+            audit["after"] = after
+
+            final_decision = evaluate_diagnostic(after)
+            audit["final_decision"] = final_decision
+
+            if after.get("host") != ALLOWED_HOST:
+                raise RuntimeError("Post-remediation host validation failed.")
+
+            if final_decision.get("status") != "healthy":
+                raise RuntimeError("Nginx did not pass post-remediation validation.")
+
+            breaker.record_success()
+            audit["result"] = "success"
             audit["circuit_breaker"] = breaker.get_state()
-            raise RuntimeError("Circuit Breaker blocked remediation.")
-
-        attempt_started = True
-        audit["circuit_breaker"] = "execution_permitted"
-
-        print("=== EXECUTING APPROVED REMEDIATION ===")
-        remediation_run = run_playbook(PLAYBOOKS[action], become=True)
-        audit["remediation_return_code"] = remediation_run.returncode
-
-        if remediation_run.returncode != 0:
-            raise RuntimeError("Ansible remediation failed.")
-
-        print("=== VALIDATING AFTER REMEDIATION ===")
-        REPORT_PATH.unlink(missing_ok=True)
-        validation_run = run_playbook(
-            PROJECT_DIR / "ansible" / "playbooks" / "diagnose_nginx.yml"
-        )
-        if validation_run.returncode != 0:
-            raise RuntimeError("Post-remediation diagnostic failed.")
-
-        after = load_diagnostic()
-        audit["after"] = after
-
-        final_decision = evaluate_diagnostic(after)
-        audit["final_decision"] = final_decision
-
-        if after.get("host") != ALLOWED_HOST:
-            raise RuntimeError("Post-remediation host validation failed.")
-
-        if final_decision.get("status") != "healthy":
-            raise RuntimeError("Nginx did not pass post-remediation validation.")
-
-        breaker.record_success()
-        audit["result"] = "success"
-        audit["circuit_breaker"] = breaker.get_state()
-        print("Remediation completed and validated successfully.")
-        result_code = 0
+            print("Remediation completed and validated successfully.")
+            result_code = 0
 
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         audit["error"] = str(error)
@@ -223,6 +240,11 @@ def main():
         help="Identifier of the human approving this execution."
     )
 
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate remediation without executing changes."
+    )
     args = parser.parse_args()
 
     if not args.approve or not args.approved_by or not args.approved_by.strip():
@@ -232,7 +254,8 @@ def main():
         execute_remediation(
             args.action,
             approved=args.approve,
-            approved_by=args.approved_by.strip()
+            approved_by=args.approved_by.strip(),
+            dry_run=args.dry_run
         )
     )
 

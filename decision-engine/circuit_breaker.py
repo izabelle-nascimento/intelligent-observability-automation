@@ -96,6 +96,26 @@ class CircuitBreaker:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         return lock
 
+    def check_request(self):
+        """Check whether a request would be allowed without changing state."""
+        lock = self._locked()
+        try:
+            state = self._load()
+            now = time.time()
+
+            if state["state"] == self.CLOSED:
+                return True
+
+            if state["state"] == self.OPEN:
+                return now - state["opened_at"] >= self.recovery_timeout
+
+            if state["state"] == self.HALF_OPEN:
+                return False
+
+            return False
+        finally:
+            lock.close()
+
     def allow_request(self):
         lock = self._locked()
         try:

@@ -289,6 +289,99 @@ class TestRemediationExecutor(unittest.TestCase):
         write_audit.assert_not_called()
         run_playbook.assert_not_called()
 
+    @patch("remediation_executor.write_remediation_audit")
+    @patch("remediation_executor.run_playbook")
+    @patch("remediation_executor.CircuitBreaker")
+    def test_dry_run_validates_without_executing_remediation(
+        self, breaker_class, run_playbook, write_audit
+    ):
+        breaker = breaker_class.return_value
+        breaker.get_state.return_value = {"state": "CLOSED"}
+        breaker.check_request.return_value = True
+        run_playbook.return_value.returncode = 0
+
+        incident = {
+            "host": "lab-node01",
+            "service": "inactive",
+            "enabled": "enabled",
+            "port_80_listening": False,
+            "http_status": 0
+        }
+
+        with patch(
+            "remediation_executor.load_diagnostic",
+            return_value=incident
+        ):
+            result = execute_remediation(
+                "restart_nginx",
+                approved=True,
+                approved_by="portfolio-demo",
+                dry_run=True
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(run_playbook.call_count, 1)
+        self.assertIn(
+            "diagnose_nginx.yml",
+            str(run_playbook.call_args.args[0])
+        )
+        breaker.check_request.assert_called_once()
+        breaker.allow_request.assert_not_called()
+        breaker.record_success.assert_not_called()
+        breaker.record_failure.assert_not_called()
+
+        self.assertEqual(write_audit.call_count, 2)
+        requested = write_audit.call_args_list[0].args[0]
+        finished = write_audit.call_args_list[1].args[0]
+
+        self.assertEqual(requested["execution_id"], finished["execution_id"])
+        self.assertTrue(finished["dry_run"])
+        self.assertEqual(finished["result"], "dry_run")
+        self.assertEqual(finished["planned_action"], "restart_nginx")
+
+    @patch("remediation_executor.write_remediation_audit")
+    @patch("remediation_executor.run_playbook")
+    @patch("remediation_executor.CircuitBreaker")
+    def test_dry_run_is_blocked_by_circuit_breaker(
+        self, breaker_class, run_playbook, write_audit
+    ):
+        breaker = breaker_class.return_value
+        breaker.get_state.return_value = {"state": "OPEN"}
+        breaker.check_request.return_value = False
+        run_playbook.return_value.returncode = 0
+
+        incident = {
+            "host": "lab-node01",
+            "service": "inactive",
+            "enabled": "enabled",
+            "port_80_listening": False,
+            "http_status": 0
+        }
+
+        with patch(
+            "remediation_executor.load_diagnostic",
+            return_value=incident
+        ):
+            result = execute_remediation(
+                "restart_nginx",
+                approved=True,
+                approved_by="portfolio-demo",
+                dry_run=True
+            )
+
+        self.assertEqual(result, 1)
+        self.assertEqual(run_playbook.call_count, 1)
+        breaker.check_request.assert_called_once()
+        breaker.allow_request.assert_not_called()
+        breaker.record_success.assert_not_called()
+        breaker.record_failure.assert_not_called()
+
+        finished = write_audit.call_args_list[-1].args[0]
+        self.assertEqual(finished["result"], "blocked")
+        self.assertTrue(finished["dry_run"])
+        self.assertEqual(finished["circuit_breaker"], {"state": "OPEN"})
+        self.assertEqual(finished["circuit_breaker_check"], "blocked")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

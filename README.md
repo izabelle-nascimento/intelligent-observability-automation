@@ -18,7 +18,7 @@ The architecture combines the following components:
 - **Ansible:** Automated diagnostics and controlled infrastructure operations.
 - **Python Decision Engine:** Evaluates diagnostic evidence and determines the appropriate response.
 - **Remediation Policy:** Enforces an allowlist of permitted actions and explicit approval requirements.
-- **Remediation Executor:** Orchestrates diagnosis, authorization, execution, and post-remediation validation.
+- **Remediation Executor:** Orchestrates diagnosis, authorization, execution, post-remediation validation, and non-destructive Dry Run checks.
 - **Circuit Breaker:** Prevents repeated remediation attempts after consecutive failures.
 - **Audit Trail:** Records diagnostic decisions and remediation execution history.
 - **Compliance Auditor:** Performs read-only reviews of remediation records, approval evidence, diagnostic decisions, and Circuit Breaker state.
@@ -64,10 +64,12 @@ Its execution sequence is:
 4. Validate the target host and diagnostic evidence.
 5. Evaluate the incident through the Decision Engine.
 6. Enforce the remediation allowlist and approval policy.
-7. Check Circuit Breaker availability.
-8. Execute the authorized Ansible remediation playbook.
-9. Run a fresh post-remediation diagnostic.
+7. Check Circuit Breaker availability (read-only during Dry Run).
+8. Execute the authorized Ansible remediation playbook during normal approved execution.
+9. Run a fresh post-remediation diagnostic after normal execution.
 10. Record the final outcome in the remediation audit log.
+
+The `--dry-run` option still requires `--approve` and a non-empty `--approved-by` argument. It validates the diagnostic evidence, remediation policy, approval, target host, and Circuit Breaker availability without executing the remediation playbook or changing Circuit Breaker state. It records the planned action and outcome in the audit trail.
 
 The current allowlist contains one operation:
 
@@ -103,6 +105,7 @@ It implements:
 - File locking and atomic state updates.
 - Failure recording after unsuccessful remediation attempts.
 - State reset after successful remediation and validation.
+- Non-mutating request checks for Dry Run execution.
 
 Read-only diagnostics remain available when the Circuit Breaker is open.
 
@@ -157,20 +160,20 @@ Completed records without a valid matching `execution_id` require human review. 
 
 ## Automated Tests
 
-The current automated unit-test suite contains 49 passing tests. These tests validate individual components and mocked execution paths. A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check:
+The current automated unit-test suite contains 55 passing tests. These tests validate individual components and mocked execution paths. A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check:
 
 | Component | Tests |
 |---|---:|
 | Decision Engine | 11 |
-| Circuit Breaker | 12 |
+| Circuit Breaker | 16 |
 | Remediation Policy | 8 |
-| Remediation Executor | 10 |
+| Remediation Executor | 12 |
 | Compliance Auditor | 8 |
-| **Total** | **49** |
+| **Total** | **55** |
 
 The tests cover decision classification, invalid diagnostic data, approval enforcement, allowlisted actions, Circuit Breaker transitions, execution failures, post-remediation validation, audit failures, concurrency-lock rejection, UUID-based audit event correlation, invalid UUID rejection, prevention of approval reuse across executions, and compliance evidence validation.
 
-Executor tests use mocks to avoid executing real remediation operations.
+Executor tests use mocks to avoid executing real remediation operations. Dry Run tests verify that remediation is not executed and Circuit Breaker state is not mutated.
 
 ## Engineering Principles
 
@@ -219,6 +222,7 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] Controlled failure and recovery validation in the local lab.
 - [x] Remediation allowlist and approval policy.
 - [x] Controlled remediation executor implementation.
+- [x] Non-destructive Dry Run validation mode.
 - [x] Circuit Breaker integration with remediation execution.
 - [x] Exclusive execution lock and concurrency protection.
 - [x] Pre- and post-remediation diagnostic validation.

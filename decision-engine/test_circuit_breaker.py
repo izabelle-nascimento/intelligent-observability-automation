@@ -24,6 +24,47 @@ class TestCircuitBreaker(unittest.TestCase):
         self.assertEqual(self.breaker.get_state()["state"], "CLOSED")
         self.assertTrue(self.breaker.allow_request())
 
+    def test_check_request_allows_closed_state_without_mutation(self):
+        before = self.breaker.get_state()
+
+        self.assertTrue(self.breaker.check_request())
+        self.assertEqual(self.breaker.get_state(), before)
+
+    def test_check_request_blocks_open_state_before_timeout(self):
+        for _ in range(3):
+            self.breaker.record_failure()
+
+        before = self.breaker.get_state()
+
+        with patch("circuit_breaker.time.time", return_value=before["opened_at"] + 30):
+            self.assertFalse(self.breaker.check_request())
+
+        self.assertEqual(self.breaker.get_state(), before)
+
+    def test_check_request_allows_expired_open_state_without_mutation(self):
+        for _ in range(3):
+            self.breaker.record_failure()
+
+        before = self.breaker.get_state()
+
+        with patch("circuit_breaker.time.time", return_value=before["opened_at"] + 61):
+            self.assertTrue(self.breaker.check_request())
+
+        self.assertEqual(self.breaker.get_state(), before)
+
+    def test_check_request_blocks_half_open_without_mutation(self):
+        for _ in range(3):
+            self.breaker.record_failure()
+
+        opened_at = self.breaker.get_state()["opened_at"]
+
+        with patch("circuit_breaker.time.time", return_value=opened_at + 61):
+            self.assertTrue(self.breaker.allow_request())
+
+        before = self.breaker.get_state()
+        self.assertFalse(self.breaker.check_request())
+        self.assertEqual(self.breaker.get_state(), before)
+
     def test_opens_after_three_failures(self):
         for _ in range(3):
             self.breaker.record_failure()
