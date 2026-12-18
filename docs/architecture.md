@@ -1,4 +1,3 @@
-
 # Architecture
 
 ## 1. High-Level Overview
@@ -16,31 +15,67 @@ Converts a simulated Zabbix-like event payload into the platform's internal even
 ### Event Ingestion
 Validates and normalizes incoming events, including event ID, source, host, severity, status, service and timezone-aware timestamp. The current implementation does not persist or deduplicate events and does not trigger automation.
 
+### Event Decision Bridge
+Connects normalized monitoring events to the Python Decision Engine.
+
+For PROBLEM events, independent diagnostic evidence is required before the incident can be evaluated. For OK events, it reports the monitoring resolution without assuming that service health has been independently verified.
+
+The bridge operates in read-only mode. It does not execute remediation, modify Circuit Breaker state or write to existing audit logs.
+
 ### Ansible
 Performs read-only diagnostics and executes approved remediation playbooks.
 
 ### Python Decision Engine
-Evaluates incident context, recurrence, risk and authorization requirements.
+Evaluates diagnostic evidence, incident context, risk and authorization requirements.
 
 ### Planned Webhook Integration
-A future integration will receive monitoring events and forward validated information to the decision engine. This integration is not currently implemented.
+Native Zabbix webhook integration is a future capability. The current implementation uses simulated Zabbix-like payloads and invokes the adapter, event ingestion and decision bridge directly through Python.
+
+No real webhook receiver or automatic diagnostic collection is implemented.
 
 ### Audit Trail
-Records incident identifiers, collected evidence, decisions, actions and validation results.
+Records incident identifiers, collected evidence, decisions, actions and validation results through the existing audit mechanisms.
 
-## 3. Target Incident Lifecycle
+## 3. Implemented Workflows and Target Architecture
 
-The following describes the current components and the intended future end-to-end flow. The adapter and event ingestion currently operate with simulated payloads; native webhook integration and automatic Decision Engine invocation are not implemented.
+### 3.1 Monitoring Event Processing
 
-1. Zabbix detects an infrastructure issue.
-2. A simulated Zabbix-like payload is converted by the Zabbix Adapter.
+The implemented event-processing flow is validated locally using simulated Zabbix-like payloads:
+
+1. A simulated monitoring event is provided to the Zabbix Adapter.
+2. The adapter maps the payload into the internal event format.
 3. Event Ingestion validates and normalizes the event.
-4. In the planned integrated workflow, Ansible collects diagnostic evidence.
-4. The decision engine evaluates the incident.
-5. The platform checks authorization and risk.
-6. An approved remediation is executed, or human approval is requested.
-7. The service is validated after the action.
-8. The outcome is recorded in the audit trail.
+4. Event Decision Bridge receives the normalized event.
+5. For PROBLEM events, independent diagnostic evidence must be supplied.
+6. The Decision Engine evaluates the supplied diagnostic evidence.
+7. Invalid events or diagnostic data are rejected or routed for human review.
+
+This bridge is read-only. It does not collect diagnostics automatically, execute remediation, modify Circuit Breaker state or write audit records.
+
+### 3.2 Independent Diagnostic and Remediation Workflow
+
+The project also implements a separate controlled workflow:
+
+1. Ansible collects diagnostic evidence from the managed service.
+2. Python Decision Engine evaluates the diagnostic report.
+3. Remediation Policy checks the requested action and approval requirements.
+4. The Remediation Executor validates authorization and execution conditions.
+5. Approved and allowlisted remediation can be executed.
+6. Post-remediation validation checks service health.
+7. Execution evidence and outcomes are recorded through the audit mechanisms.
+
+This workflow has been validated separately in the local lab, including a controlled Nginx failure, approved remediation and HTTP 200 post-remediation validation.
+
+### 3.3 Planned End-to-End Integration
+
+The following capabilities remain future improvements:
+
+- Native Zabbix webhook reception.
+- Automatic diagnostic collection triggered by monitoring events.
+- Orchestration connecting event processing, diagnostics, decision-making and controlled remediation.
+- Integration of Decision Engine decisions and audit events into centralized observability.
+
+The current implementation does not provide automatic end-to-end orchestration between the monitoring event bridge and the remediation executor.
 
 ## 4. Safety Controls
 

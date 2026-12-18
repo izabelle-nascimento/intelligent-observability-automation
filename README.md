@@ -17,6 +17,7 @@ The architecture combines the following components:
 - **Zabbix:** Infrastructure monitoring and event detection.
 - **Zabbix Adapter:** Converts simulated Zabbix-like event payloads into the internal event format.
 - **Event Ingestion:** Validates and normalizes incoming monitoring events.
+- **Event Decision Bridge:** Connects normalized monitoring events to the Python Decision Engine, requiring diagnostic evidence for PROBLEM events.
 - **Ansible:** Automated diagnostics and controlled infrastructure operations.
 - **Python Decision Engine:** Evaluates diagnostic evidence and determines the appropriate response.
 - **Remediation Policy:** Enforces an allowlist of permitted actions and explicit approval requirements.
@@ -27,7 +28,7 @@ The architecture combines the following components:
 - **Node Exporter:** Exposes operating system metrics for Prometheus collection.
 - **Grafana:** Visualizes infrastructure metrics through an operational dashboard.
 - **Compliance Auditor:** Performs read-only reviews of remediation records, approval evidence, diagnostic decisions, and Circuit Breaker state.
-- **Webhook:** Planned integration layer for monitoring events and automation workflows.
+- **Webhook:** Native Zabbix webhook reception is planned and not yet implemented.
 
 ## Current Implementation
 
@@ -183,9 +184,21 @@ This observability layer currently monitors the Linux host. It is not yet integr
 
 See [Grafana Dashboard Documentation](docs/grafana-dashboard.md) for the monitoring architecture, PromQL queries, thresholds, and current scope.
 
+### 10. Zabbix Event Processing and Decision Bridge
+
+The project includes a simulated monitoring event processing flow using three Python components:
+
+- `zabbix_adapter.py` converts a simulated Zabbix-like payload into the internal event format.
+- `event_ingestion.py` validates and normalizes the event, including severity, status, host and timestamp.
+- `event_decision_bridge.py` connects the normalized event to the Python Decision Engine.
+
+For PROBLEM events, the bridge requires independent diagnostic evidence supplied by the caller before evaluating the incident; it does not collect that evidence automatically. For OK events, it reports the monitoring resolution without assuming that service health has been independently verified.
+
+This flow has been validated locally with simulated payloads. The bridge is read-only: it does not execute remediation, modify Circuit Breaker state or write to the existing audit logs. Native Zabbix webhook reception, automatic diagnostic collection and automatic end-to-end orchestration are not implemented.
+
 ## Automated Tests
 
-The project contains 91 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 80 tests are discovered by `python3 -m unittest discover -s . -p 'test_*.py' -v` from the `decision-engine` directory.
+The project contains 99 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 88 tests are discovered by `python3 -m unittest discover -s . -p 'test_*.py' -v` from the `decision-engine` directory.
 
 | Component | Tests |
 |---|---:|
@@ -196,7 +209,8 @@ The project contains 91 passing automated tests, validating individual component
 | Compliance Auditor | 16 |
 | Event Ingestion | 14 |
 | Zabbix Adapter | 14 |
-| **Total** | **91** |
+| Event Decision Bridge | 8 |
+| **Total** | **99** |
 
 A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check.
 
@@ -246,6 +260,8 @@ The project runs in a local two-node Ubuntu Server environment:
 - [x] Local infrastructure and virtual machines.
 - [x] Ansible connectivity and managed-node configuration.
 - [x] Zabbix Server and Agent integration.
+- [x] Simulated Zabbix event adapter and event validation.
+- [x] Read-only Event Decision Bridge with diagnostic evidence requirement.
 - [x] Nginx diagnostic playbook.
 - [x] JSON diagnostic report generation.
 - [x] Python Decision Engine.
