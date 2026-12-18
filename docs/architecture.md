@@ -10,6 +10,12 @@ The platform connects monitoring, diagnostic automation, decision-making and con
 ### Zabbix
 Detects infrastructure events and monitors service availability, CPU, memory and other metrics.
 
+### Zabbix Adapter
+Converts a simulated Zabbix-like event payload into the platform's internal event format. It maps severity and event status before passing the data to event ingestion. Native Zabbix webhook integration is not implemented.
+
+### Event Ingestion
+Validates and normalizes incoming events, including event ID, source, host, severity, status, service and timezone-aware timestamp. The current implementation does not persist or deduplicate events and does not trigger automation.
+
 ### Ansible
 Performs read-only diagnostics and executes approved remediation playbooks.
 
@@ -24,11 +30,12 @@ Records incident identifiers, collected evidence, decisions, actions and validat
 
 ## 3. Target Incident Lifecycle
 
-The following describes the intended end-to-end flow. Webhook-based event ingestion remains planned and is not currently implemented.
+The following describes the current components and the intended future end-to-end flow. The adapter and event ingestion currently operate with simulated payloads; native webhook integration and automatic Decision Engine invocation are not implemented.
 
 1. Zabbix detects an infrastructure issue.
-2. The planned webhook integration receives the event.
-3. Ansible collects diagnostic evidence.
+2. A simulated Zabbix-like payload is converted by the Zabbix Adapter.
+3. Event Ingestion validates and normalizes the event.
+4. In the planned integrated workflow, Ansible collects diagnostic evidence.
 4. The decision engine evaluates the incident.
 5. The platform checks authorization and risk.
 6. An approved remediation is executed, or human approval is requested.

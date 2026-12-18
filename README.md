@@ -15,6 +15,8 @@ Its core principle is simple: **automation should be intelligent, controlled, au
 The architecture combines the following components:
 
 - **Zabbix:** Infrastructure monitoring and event detection.
+- **Zabbix Adapter:** Converts simulated Zabbix-like event payloads into the internal event format.
+- **Event Ingestion:** Validates and normalizes incoming monitoring events.
 - **Ansible:** Automated diagnostics and controlled infrastructure operations.
 - **Python Decision Engine:** Evaluates diagnostic evidence and determines the appropriate response.
 - **Remediation Policy:** Enforces an allowlist of permitted actions and explicit approval requirements.
@@ -183,7 +185,7 @@ See [Grafana Dashboard Documentation](docs/grafana-dashboard.md) for the monitor
 
 ## Automated Tests
 
-The project contains 63 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 52 tests are discovered by `python3 -m unittest discover -v`.
+The project contains 91 passing automated tests, validating individual components and mocked execution paths. The 11 Decision Engine tests are executed directly with `python3 test_decision.py`; the remaining 80 tests are discovered by `python3 -m unittest discover -s . -p 'test_*.py' -v` from the `decision-engine` directory.
 
 | Component | Tests |
 |---|---:|
@@ -192,7 +194,9 @@ The project contains 63 passing automated tests, validating individual component
 | Remediation Policy | 8 |
 | Remediation Executor | 12 |
 | Compliance Auditor | 16 |
-| **Total** | **63** |
+| Event Ingestion | 14 |
+| Zabbix Adapter | 14 |
+| **Total** | **91** |
 
 A separate controlled lab exercise also validated a real Nginx failure, approved remediation, and post-remediation HTTP health check.
 
